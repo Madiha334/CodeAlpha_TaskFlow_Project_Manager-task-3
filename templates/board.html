@@ -1,0 +1,311 @@
+{% extends 'base.html' %}
+{% block title %}{{ project.name }} — TaskFlow Board{% endblock %}
+{% block extra_css %}
+<style>
+  .board-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding: 22px;
+    margin-bottom: 20px;
+  }
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 20px;
+    align-items: center;
+  }
+  .kanban-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+  .col-box {
+    padding: 16px;
+    border-radius: 14px;
+    background: var(--plum-panel);
+    border: 1px solid var(--border-rose);
+    min-height: 360px;
+  }
+  .col-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border-rose);
+  }
+  .task-card {
+    background: linear-gradient(160deg, var(--plum-deep), var(--plum-elevated));
+    border: 1px solid var(--border-mauve);
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 12px;
+  }
+  .prio {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    text-transform: uppercase;
+  }
+  .prio-high { background: var(--blush); color: var(--plum-deep); border: 1px solid var(--blush); }
+  .prio-medium { background: rgba(197, 122, 169, 0.28); color: var(--blush); border: 1px solid var(--mauve); }
+  .prio-low { background: #1a0b18; color: var(--text-muted); border: 1px solid var(--border-rose); }
+
+  .task-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .comments-box {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-rose);
+  }
+  .comment-item {
+    font-size: 0.8rem;
+    background: #1a0b18;
+    border: 1px solid var(--border-rose);
+    padding: 7px 10px;
+    border-radius: 8px;
+    margin-bottom: 6px;
+  }
+  .activity-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: var(--plum-elevated);
+    border: 1px solid var(--border-rose);
+    font-size: 0.84rem;
+    margin-bottom: 8px;
+  }
+  @media (max-width: 980px) {
+    .kanban-grid { grid-template-columns: 1fr; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="panel board-header">
+  <div>
+    <div style="font-size:0.8rem; color:var(--blush); font-weight:700; margin-bottom:4px;">
+      PROJECT BOARD • <span id="liveSyncStatus" style="color:var(--mauve);">Live Sync Active</span>
+    </div>
+    <h1 style="font-size:1.7rem; color:var(--text-main);">{{ project.name }}</h1>
+    <p style="color:var(--text-muted); font-size:0.9rem; margin-top:4px;">{{ project.description }}</p>
+    <div style="margin-top:10px; font-size:0.82rem; color:var(--text-muted);">
+      Team:
+      {% for m in project.members.all %}
+        <span class="pill" style="padding:3px 10px; font-size:0.76rem; margin-right:4px;">@{{ m.username }}</span>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div style="min-width:250px;">
+    <div style="display:flex; justify-content:space-between; font-size:0.84rem; margin-bottom:6px;">
+      <span>Sprint Completion</span>
+      <strong id="progressText" style="color:var(--blush);">{{ project.progress_percent }}%</strong>
+    </div>
+    <div style="height:7px; border-radius:999px; background:#1a0b18; overflow:hidden; margin-bottom:14px;">
+      <div id="progressFill" style="height:100%; width:{{ project.progress_percent }}%; background:linear-gradient(90deg, var(--mauve), var(--blush));"></div>
+    </div>
+
+    {% if available_users %}
+    <form method="post" action="{% url 'add_member' project.id %}" style="display:flex; gap:6px;">
+      {% csrf_token %}
+      <select name="user_id" style="padding:7px 10px; font-size:0.82rem;">
+        {% for u in available_users %}
+          <option value="{{ u.id }}">{{ u.first_name|default:u.username }} (@{{ u.username }})</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn-ghost" style="white-space:nowrap;">+ Member</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Create New Task Bar -->
+<div class="panel" style="padding:18px; margin-bottom:18px;">
+  <h2 style="font-size:1rem; color:var(--blush); margin-bottom:12px;">+ Add Task Card</h2>
+  <form method="post" action="{% url 'create_task' project.id %}" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; align-items:end;">
+    {% csrf_token %}
+    <div>
+      <label>Task Title</label>
+      <input type="text" name="title" placeholder="Task title..." required />
+    </div>
+    <div>
+      <label>Assign To</label>
+      <select name="assignee">
+        <option value="">Unassigned</option>
+        {% for m in project.members.all %}
+          <option value="{{ m.id }}">{{ m.first_name|default:m.username }} (@{{ m.username }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label>Priority</label>
+      <select name="priority">
+        <option value="low">Low</option>
+        <option value="medium" selected>Medium</option>
+        <option value="high">High</option>
+      </select>
+    </div>
+    <div>
+      <label>Column</label>
+      <select name="status">
+        <option value="todo">To Do</option>
+        <option value="in_progress">In Progress</option>
+        <option value="done">Done</option>
+      </select>
+    </div>
+    <div>
+      <label>Due Date</label>
+      <input type="date" name="due_date" />
+    </div>
+    <div style="grid-column: 1 / -1;">
+      <label>Details (optional)</label>
+      <input type="text" name="description" placeholder="Acceptance criteria or notes..." />
+    </div>
+    <div style="grid-column: 1 / -1; text-align:right;">
+      <button type="submit" class="btn-primary">Create Task</button>
+    </div>
+  </form>
+</div>
+
+<!-- Filter & Search -->
+<form method="get" class="toolbar">
+  <input type="text" name="q" value="{{ search_query }}" placeholder="Search tasks..." style="max-width:240px; padding:8px 12px;" />
+  <select name="priority" style="max-width:170px; padding:8px 12px;">
+    <option value="">All Priorities</option>
+    <option value="high" {% if priority_filter == 'high' %}selected{% endif %}>High</option>
+    <option value="medium" {% if priority_filter == 'medium' %}selected{% endif %}>Medium</option>
+    <option value="low" {% if priority_filter == 'low' %}selected{% endif %}>Low</option>
+  </select>
+  <button type="submit" class="btn-ghost">Filter</button>
+  {% if search_query or priority_filter %}
+    <a href="{% url 'project_board' project.id %}" class="btn-ghost">Reset</a>
+  {% endif %}
+</form>
+
+<!-- 3 Kanban Columns -->
+<div class="kanban-grid">
+  <!-- TO DO -->
+  <div class="col-box">
+    <div class="col-head">
+      <strong style="color:var(--blush);">To Do</strong>
+      <span class="pill" style="padding:2px 9px; font-size:0.78rem;">{{ todo_tasks.count }}</span>
+    </div>
+    {% for task in todo_tasks %}
+      {% include 'task_card_snippet.html' with task=task col='todo' %}
+    {% empty %}
+      <p style="color:var(--text-muted); font-size:0.85rem;">No tasks in To Do.</p>
+    {% endfor %}
+  </div>
+
+  <!-- IN PROGRESS -->
+  <div class="col-box">
+    <div class="col-head">
+      <strong style="color:var(--blush);">In Progress</strong>
+      <span class="pill" style="padding:2px 9px; font-size:0.78rem;">{{ in_progress_tasks.count }}</span>
+    </div>
+    {% for task in in_progress_tasks %}
+      {% include 'task_card_snippet.html' with task=task col='in_progress' %}
+    {% empty %}
+      <p style="color:var(--text-muted); font-size:0.85rem;">No tasks in progress.</p>
+    {% endfor %}
+  </div>
+
+  <!-- DONE -->
+  <div class="col-box">
+    <div class="col-head">
+      <strong style="color:var(--blush);">Done</strong>
+      <span class="pill" style="padding:2px 9px; font-size:0.78rem;">{{ done_tasks.count }}</span>
+    </div>
+    {% for task in done_tasks %}
+      {% include 'task_card_snippet.html' with task=task col='done' %}
+    {% empty %}
+      <p style="color:var(--text-muted); font-size:0.85rem;">No completed tasks yet.</p>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- Project Activity & Audit Trail -->
+<div class="panel" style="padding:22px; margin-top:24px;">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+    <h2 style="font-size:1.1rem; color:var(--blush);">Project Activity & Audit Trail</h2>
+    <span style="font-size:0.78rem; color:var(--text-muted);">Recent team actions</span>
+  </div>
+  {% for item in activities %}
+    <div class="activity-row">
+      <div>
+        <strong style="color:var(--blush);">@{{ item.actor.username }}</strong>
+        <span style="color:var(--text-main);"> {{ item.action }}</span>
+      </div>
+      <span style="font-size:0.76rem; color:var(--text-muted); white-space:nowrap;">
+        {{ item.created_at|timesince }} ago
+      </span>
+    </div>
+  {% empty %}
+    <p style="color:var(--text-muted); font-size:0.86rem;">No activity recorded yet.</p>
+  {% endfor %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  function toggleEditForm(formId) {
+    const el = document.getElementById(formId);
+    if (!el) return;
+    el.style.display = (el.style.display === 'none' || el.style.display === '') ? 'flex' : 'none';
+  }
+
+  let lastSignature = null;
+  const liveUrl = "{% url 'live_updates_api' project.id %}";
+
+  async function pollBoard() {
+    try {
+      const res = await fetch(liveUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+      if (!res.ok) return;
+      const data = await res.json();
+
+      const badge = document.getElementById('notifBadge');
+      if (badge) badge.textContent = data.unread_count;
+
+      const progText = document.getElementById('progressText');
+      const progFill = document.getElementById('progressFill');
+      if (progText) progText.textContent = data.progress + '%';
+      if (progFill) progFill.style.width = data.progress + '%';
+
+      const notifList = document.getElementById('notifList');
+      if (notifList && data.notifications) {
+        notifList.innerHTML = data.notifications.map(n =>
+          `<a href="${n.link}"><div class="notif-item ${n.is_read ? '' : 'unread'}">${n.message}</div></a>`
+        ).join('') || '<div style="font-size:0.82rem; color:var(--text-muted);">No notifications yet.</div>';
+      }
+
+      if (lastSignature === null) {
+        lastSignature = data.state_signature;
+      } else if (lastSignature !== data.state_signature) {
+        lastSignature = data.state_signature;
+        const activeTag = document.activeElement ? document.activeElement.tagName : '';
+        if (activeTag !== 'INPUT' && activeTag !== 'TEXTAREA' && activeTag !== 'SELECT') {
+          window.location.reload();
+        }
+      }
+    } catch (err) {
+      // Ignore transient network hiccups
+    }
+  }
+
+  setInterval(pollBoard, 5000);
+</script>
+{% endblock %}

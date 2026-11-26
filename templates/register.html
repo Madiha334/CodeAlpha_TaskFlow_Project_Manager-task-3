@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block title %}Register — TaskFlow{% endblock %}
+{% block content %}
+<div style="max-width:450px; margin:36px auto; padding:32px;" class="glass">
+  <h1 style="font-size:1.7rem; margin-bottom:6px;">Create Your Workspace</h1>
+  <p style="color:var(--text-muted); font-size:0.9rem; margin-bottom:22px;">
+    Start collaborating on boards with live task assignment and comments.
+  </p>
+
+  <form method="post" style="display:flex; flex-direction:column; gap:14px;">
+    {% csrf_token %}
+    <div>
+      <label>Full Name</label>
+      <input type="text" name="first_name" placeholder="Madiha Eman" required />
+    </div>
+    <div>
+      <label>Username</label>
+      <input type="text" name="username" placeholder="madiha_dev" required />
+    </div>
+    <div>
+      <label>Email</label>
+      <input type="email" name="email" placeholder="madiha@example.com" />
+    </div>
+    <div>
+      <label>Password</label>
+      <input type="password" name="password" placeholder="Choose a password" required />
+    </div>
+    <button type="submit" class="btn-neon" style="width:100%; margin-top:6px;">Create Account</button>
+  </form>
+
+  <p style="margin-top:18px; font-size:0.86rem; color:var(--text-muted); text-align:center;">
+    Already have an account? <a href="{% url 'login' %}" style="color:#f472b6; font-weight:700;">Sign in</a>
+  </p>
+</div>
+{% endblock %}

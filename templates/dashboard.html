@@ -1,0 +1,144 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard — TaskFlow{% endblock %}
+{% block extra_css %}
+<style>
+  .dash-grid {
+    display: grid;
+    grid-template-columns: 1.8fr 1fr;
+    gap: 22px;
+    align-items: start;
+  }
+  .projects-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+    gap: 16px;
+    margin-top: 16px;
+  }
+  .project-card {
+    padding: 20px;
+    border-radius: 14px;
+    background: linear-gradient(160deg, var(--plum-deep), var(--plum-panel));
+    border: 1px solid var(--border-mauve);
+    transition: border-color 0.18s ease, transform 0.18s ease;
+  }
+  .project-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--blush);
+  }
+  .progress-bar {
+    height: 7px;
+    border-radius: 999px;
+    background: #1a0b18;
+    overflow: hidden;
+    margin: 12px 0 8px;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--mauve), var(--blush));
+  }
+  .member-select {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 6px;
+  }
+  .member-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 9px;
+    background: var(--plum-elevated);
+    border: 1px solid var(--border-rose);
+    font-size: 0.82rem;
+    color: var(--text-main);
+  }
+  .member-chip input { width: auto; }
+  @media (max-width: 900px) {
+    .dash-grid { grid-template-columns: 1fr; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:18px;">
+  <div>
+    <h1 style="font-size:1.75rem; color:var(--blush);">Group Projects & Boards</h1>
+    <p style="color:var(--text-muted); font-size:0.92rem;">
+      Create team spaces, assign tasks, and track real-time sprint progress.
+    </p>
+  </div>
+</div>
+
+<div class="dash-grid">
+  <div>
+    <div class="panel" style="padding:22px;">
+      <h2 style="font-size:1.15rem; color:var(--blush);">Active Projects ({{ projects.count }})</h2>
+      <div class="projects-grid">
+        {% for project in projects %}
+          <a href="{% url 'project_board' project.id %}" class="project-card">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong style="font-size:1.05rem; color:var(--text-main);">{{ project.name }}</strong>
+              <span style="font-size:0.78rem; color:var(--blush); font-weight:700;">{{ project.progress_percent }}%</span>
+            </div>
+            <p style="color:var(--text-muted); font-size:0.84rem; margin-top:6px; line-height:1.4;">
+              {{ project.description|default:"Collaborative task board" }}
+            </p>
+            <div class="progress-bar">
+              <div class="progress-fill" style="width: {{ project.progress_percent }}%;"></div>
+            </div>
+            <div style="display:flex; justify-content:space-between; font-size:0.78rem; color:var(--text-muted);">
+              <span>{{ project.tasks.count }} tasks</span>
+              <span>{{ project.members.count }} members</span>
+            </div>
+          </a>
+        {% empty %}
+          <p style="color:var(--text-muted);">No projects yet. Create one on the right!</p>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="panel" style="padding:22px; margin-top:20px;">
+      <h2 style="font-size:1.15rem; color:var(--blush); margin-bottom:12px;">Assigned to You</h2>
+      {% for t in my_tasks %}
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 12px; border-radius:10px; background:var(--plum-elevated); border:1px solid var(--border-rose); margin-bottom:8px;">
+          <div>
+            <strong style="font-size:0.9rem;">{{ t.title }}</strong>
+            <div style="font-size:0.78rem; color:var(--text-muted);">Project: {{ t.project.name }} • {{ t.get_status_display }}</div>
+          </div>
+          <a href="{% url 'project_board' t.project.id %}" class="btn-ghost">Open Board</a>
+        </div>
+      {% empty %}
+        <p style="color:var(--text-muted); font-size:0.88rem;">You have no pending assigned tasks right now.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="panel" style="padding:22px;">
+    <h2 style="font-size:1.15rem; color:var(--blush); margin-bottom:14px;">+ New Group Project</h2>
+    <form method="post" action="{% url 'create_project' %}" style="display:flex; flex-direction:column; gap:13px;">
+      {% csrf_token %}
+      <div>
+        <label>Project Name</label>
+        <input type="text" name="name" placeholder="e.g. Mobile App Sprint" required />
+      </div>
+      <div>
+        <label>Description</label>
+        <textarea name="description" rows="3" placeholder="Goals, deliverables, and sprint scope..."></textarea>
+      </div>
+      <div>
+        <label>Add Teammates</label>
+        <div class="member-select">
+          {% for u in all_users %}
+            <label class="member-chip">
+              <input type="checkbox" name="members" value="{{ u.id }}" />
+              <span>{{ u.first_name|default:u.username }} (@{{ u.username }})</span>
+            </label>
+          {% endfor %}
+        </div>
+      </div>
+      <button type="submit" class="btn-primary" style="width:100%; margin-top:4px;">Create Project</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
